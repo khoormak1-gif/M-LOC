@@ -1,0 +1,8 @@
+.env
+.env_old/
+venv/
+venv_old/
+__pycache__/
+*.pyc
+database*.db
+uploads/
