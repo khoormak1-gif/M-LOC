@@ -333,7 +333,7 @@ h2{color:var(--text);text-shadow:none}
         <div class="attachment tilt">
             {% set file_url = url_for('share_file', token=token, filename=file['stored_name']) %}
             {% set ext = file['original_name'].rsplit('.', 1)[-1].lower() %}
-            <p><strong>{{ file['original_name'] }}</strong></p>
+          
             {% if ext in ['png', 'jpg', 'jpeg', 'webp'] %}
             <a href="{{ file_url }}" target="_blank" rel="noopener">
                 <img src="{{ file_url }}" alt="مرفق">
