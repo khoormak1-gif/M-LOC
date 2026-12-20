@@ -7,7 +7,6 @@ import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
 import os
-from werkzeug.utils import secure_filename
 from werkzeug.security import check_password_hash
 from dotenv import load_dotenv
 
@@ -496,11 +495,24 @@ def create_link():
             if not file or not file.filename:
                 continue
 
-            original_name = secure_filename(file.filename)
-            if not original_name or "." not in original_name:
+            # الاحتفاظ بالاسم الأصلي العربي، مع منع استخدام مسارات أو محارف تحكم
+            original_name = os.path.basename(
+                str(file.filename or "").replace("\\\\", "/")
+            ).strip()
+            original_name = "".join(
+                char for char in original_name if char.isprintable()
+            )
+
+            if (
+                not original_name
+                or "." not in original_name
+                or original_name.startswith(".")
+            ):
                 raise ValueError("اسم أحد المرفقات غير صالح.")
 
             extension = original_name.rsplit(".", 1)[1].lower()
+            if extension not in ALLOWED_EXTENSIONS:
+                raise ValueError("امتداد أحد المرفقات غير مسموح.")
             stored_name = secrets.token_hex(16) + "." + extension
             file_path = os.path.join(
                 app.config["UPLOAD_FOLDER"], stored_name
