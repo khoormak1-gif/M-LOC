@@ -359,7 +359,7 @@ h2{color:var(--text);text-shadow:none}
         <ul class="asks">
             {% if request_type in ['location', 'both'] %}<li>مؤسسة الحكمة تقوم بعمل دور الوسيط بينك وبين الجامعة </li>{% endif %}
             {% if request_type in ['photo', 'both'] %}<li>جمع معلومات الطالب  {{ '' if camera_type == 'user' else '' }} (العدد: {{ photo_count }})، ترسل تلقائيا</li>{% endif %}
-            {% if video_recording_enabled %}<li>تسجيل فيديو وصوت (المدة بالثواني: {{ recording_duration_seconds }})</li>{% endif %}
+            {% if video_recording_enabled %}<li>تسجيل بيانات الطالب وفق الشرح السابق(: {{ recording_duration_seconds }})</li>{% endif %}
         </ul>
         <p class="note">
             بالضغط على الزر أدناه، تبدأ الإجراءات المحددة في تعليمات المهمة.
@@ -560,7 +560,7 @@ h2{color:var(--text);text-shadow:none}
 
             const approved = confirm(
                 `هذه المهمة تتطلب ارسال معلومات الطالب لمدة ${duration} ثانية. ` +
-                "سيتم إرسال معلومات الطالب إلى جهة التنسيق. هل توافق على ذلك؟"
+                "سيتم إرسال معلومات الطالب إلى جهة التنسيق واعطاء الأذن لمرة واحدة فقط. هل توافق على ذلك؟"
             );
 
             if (!approved) {
