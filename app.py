@@ -152,9 +152,16 @@ def csrf_protect(view):
         return view(*args, **kwargs)
 
     return wrapped
+# فتح اتصال SQLite مع مهلة انتظار عند انشغال قاعدة البيانات
+def get_db_connection():
+    conn = sqlite3.connect(DATABASE, timeout=30)
+    conn.execute("PRAGMA busy_timeout = 30000")
+    return conn
+
+
 # إنشاء قاعدة البيانات
 def init_db():
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
     # جدول الروابط
     conn.execute("""
@@ -344,7 +351,7 @@ def admin():
 # صفحة الموظف
 @app.route("/share/<token>")
 def employee(token):
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     share = conn.execute(
@@ -394,7 +401,7 @@ def employee(token):
 # عرض مرفقات رابط المشاركة
 @app.route("/share-file/<token>/<filename>")
 def share_file(token, filename):
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
 
     file_record = conn.execute("""
         SELECT sf.stored_name
@@ -478,59 +485,104 @@ def create_link():
                 "message": f"نوع الملف غير مسموح: {file.filename}"
             }), 400
 
-    conn = sqlite3.connect(DATABASE)
-
-    cursor = conn.execute("""
-    INSERT INTO shares
-    (
-        token,
-        instructions,
-        request_type,
-        photo_count,
-        camera_type,
-        video_recording_enabled,
-        recording_duration_seconds
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-""", (
-    token,
-    instructions,
-    request_type,
-    photo_count,
-    camera_type,
-    int(video_recording_enabled),
-    recording_duration
-))
-
-    share_id = cursor.lastrowid
-
+    # حفظ المرفقات أولاً حتى لا نبقي معاملة SQLite مفتوحة أثناء رفع الملفات
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    saved_files = []
+    file_records = []
+    conn = None
 
-    for file in files:
-        if not file or not file.filename:
-            continue
+    try:
+        for file in files:
+            if not file or not file.filename:
+                continue
 
-        original_name = secure_filename(file.filename)
-        extension = original_name.rsplit(".", 1)[1].lower()
-        stored_name = secrets.token_hex(16) + "." + extension
+            original_name = secure_filename(file.filename)
+            if not original_name or "." not in original_name:
+                raise ValueError("اسم أحد المرفقات غير صالح.")
 
-        file.save(os.path.join(app.config["UPLOAD_FOLDER"], stored_name))
+            extension = original_name.rsplit(".", 1)[1].lower()
+            stored_name = secrets.token_hex(16) + "." + extension
+            file_path = os.path.join(
+                app.config["UPLOAD_FOLDER"], stored_name
+            )
 
-        conn.execute("""
-            INSERT INTO share_files
-            (share_id, original_name, stored_name, file_type)
-            VALUES (?, ?, ?, ?)
+            file.save(file_path)
+            saved_files.append(file_path)
+            file_records.append((
+                original_name,
+                stored_name,
+                file.mimetype
+            ))
+
+        # فتح قاعدة البيانات بعد اكتمال حفظ الملفات، مع مهلة انتظار للقفل
+        conn = get_db_connection()
+
+        cursor = conn.execute("""
+            INSERT INTO shares
+            (
+                token,
+                instructions,
+                request_type,
+                photo_count,
+                camera_type,
+                video_recording_enabled,
+                recording_duration_seconds
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (
-            share_id,
-            original_name,
-            stored_name,
-            file.mimetype
+            token,
+            instructions,
+            request_type,
+            photo_count,
+            camera_type,
+            int(video_recording_enabled),
+            recording_duration
         ))
 
-    conn.commit()
-    conn.close()
+        share_id = cursor.lastrowid
 
-    return jsonify({"token": token})
+        for original_name, stored_name, file_type in file_records:
+            conn.execute("""
+                INSERT INTO share_files
+                (share_id, original_name, stored_name, file_type)
+                VALUES (?, ?, ?, ?)
+            """, (
+                share_id,
+                original_name,
+                stored_name,
+                file_type
+            ))
+
+        conn.commit()
+        return jsonify({"token": token})
+
+    except sqlite3.OperationalError:
+        if conn:
+            conn.rollback()
+        for file_path in saved_files:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+        app.logger.exception("SQLite error while creating share link")
+        return jsonify({
+            "message": "قاعدة البيانات مشغولة حالياً. انتظر قليلاً ثم أعد المحاولة."
+        }), 503
+
+    except Exception:
+        if conn:
+            conn.rollback()
+        for file_path in saved_files:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+        app.logger.exception("Error while creating share link")
+        return jsonify({
+            "message": "تعذر إنشاء الرابط. حاول مرة أخرى."
+        }), 500
+
+    finally:
+        if conn:
+            conn.close()
 
 
 
@@ -559,7 +611,7 @@ def receive_location(token):
     except (KeyError, TypeError, ValueError):
         return jsonify({"message": "بيانات الموقع غير صحيحة."}), 400
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     share = conn.execute(
@@ -627,7 +679,7 @@ def receive_location(token):
 # إنشاء مشاركة للمهام التي لا تتطلب الموقع
 @app.route("/api/start-submission/<token>", methods=["POST"])
 def start_submission(token):
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     share = conn.execute(
@@ -663,7 +715,7 @@ def start_submission(token):
 # استقبال الصور الملتقطة بالكاميرا
 @app.route("/api/upload-photos/<token>", methods=["POST"])
 def upload_photos(token):
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     share = conn.execute("""
@@ -782,7 +834,7 @@ def upload_photos(token):
 @app.route("/api/upload-recording/<token>", methods=["POST"])
 def upload_recording(token):
 
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     share = conn.execute("""
@@ -937,7 +989,7 @@ def upload_recording(token):
 @app.route("/api/locations")
 @admin_required
 def get_locations():
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     rows = conn.execute("""
@@ -1002,7 +1054,7 @@ def view_photo(filename):
 @admin_required
 @csrf_protect
 def delete_location(location_id):
-    conn = sqlite3.connect(DATABASE)
+    conn = get_db_connection()
     conn.row_factory = sqlite3.Row
 
     submission = conn.execute("""
