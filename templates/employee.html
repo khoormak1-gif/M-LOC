@@ -287,10 +287,8 @@
 :root[data-theme="dark"]{--bg:#0e131c;--card:#171e2a;--field:#111723;--line:#2a3446;--text:#e9edf5;--dim:#9ca8bd;--brand:#86a8ff;--on:#0b1430;--soft:#1f2a44;--shade:0 16px 40px #0006;color-scheme:dark}
 body{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 :focus-visible{outline:2px solid var(--brand);outline-offset:3px}
-.scene{position:relative;height:110px;perspective:420px;pointer-events:none}
-.map{position:absolute;inset:25px 10% -5px;transform:rotateX(62deg);border:1px solid var(--line);border-radius:18px;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/26px 26px,var(--soft)}
-.pin{position:absolute;left:calc(50% - 20px);top:22px;width:40px;height:40px;border-radius:50% 50% 50% 0;rotate:-45deg;background:radial-gradient(circle,var(--card) 0 24%,var(--brand) 27%);box-shadow:-6px 6px 14px #0003;animation:drop .9s .2s cubic-bezier(.3,1.5,.5,1) backwards}
-@keyframes drop{from{translate:0 -40px;opacity:0}}
+.organization-brand{display:flex;justify-content:center;align-items:center;padding:4px 10px 18px;margin-bottom:8px}
+.organization-brand img{display:block;width:190px;max-width:65%;height:auto;max-height:150px;object-fit:contain}
 @keyframes rise{from{opacity:0;translate:0 14px}}
 #themeBtn{position:fixed;left:16px;bottom:16px;z-index:9;width:auto;margin:0;padding:9px 16px;font:600 12px 'IBM Plex Sans Arabic',sans-serif;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:30px;box-shadow:var(--shade);cursor:pointer;translate:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -314,7 +312,10 @@ h2{color:var(--text);text-shadow:none}
 
 <body>
     <div class="card">
-        <div class="scene" aria-hidden="true"><div class="map"></div><div class="pin"></div></div>
+        <div class="organization-brand">
+            <img src="{{ url_for('static', filename='images/logo.png') }}"
+                 alt="شعار مؤسسة الحكمة التنموية">
+        </div>
         <h2>مؤسسة الحكمة التنموية </h2>
 
         {% if instructions %}
