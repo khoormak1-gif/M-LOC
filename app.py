@@ -10,6 +10,70 @@ import os
 from werkzeug.security import check_password_hash
 from dotenv import load_dotenv
 
+import requests
+
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
+def telegram_send_message(message):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        app.logger.error("Telegram settings are missing.")
+        return False
+
+    try:
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        response = requests.post(
+            url,
+            data={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": message
+            },
+            timeout=20
+        )
+        response.raise_for_status()
+        return response.json().get("ok", False)
+
+    except Exception:
+        app.logger.exception("Telegram message sending failed")
+        return False
+
+
+def telegram_send_file(file_path, caption="", method="sendDocument"):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        app.logger.error("Telegram settings are missing.")
+        return False
+
+    try:
+        url = (
+            f"https://api.telegram.org/"
+            f"bot{TELEGRAM_BOT_TOKEN}/{method}"
+        )
+
+        field = {
+            "sendPhoto": "photo",
+            "sendVideo": "video",
+            "sendDocument": "document"
+        }.get(method, "document")
+
+        with open(file_path, "rb") as file:
+            response = requests.post(
+                url,
+                data={
+                    "chat_id": TELEGRAM_CHAT_ID,
+                    "caption": caption[:1000]
+                },
+                files={field: file},
+                timeout=120
+            )
+
+        response.raise_for_status()
+        return response.json().get("ok", False)
+
+    except Exception:
+        app.logger.exception("Telegram file sending failed")
+        return False
+
+
 load_dotenv()
 
 app = Flask(__name__)
