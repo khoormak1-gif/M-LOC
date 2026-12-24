@@ -9,11 +9,13 @@ from functools import wraps
 import os
 from werkzeug.security import check_password_hash
 from dotenv import load_dotenv
-
 import requests
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+# تحميل متغيرات البيئة قبل قراءتها
+load_dotenv()
+
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 def telegram_send_message(message):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
@@ -105,8 +107,6 @@ def telegram_send_location(latitude, longitude, message=""):
     except Exception:
         app.logger.exception("Telegram location sending failed")
         return False
-load_dotenv()
-
 app = Flask(__name__)
 @app.after_request
 def add_security_headers(response):
@@ -780,9 +780,24 @@ def receive_location(token):
 
     conn.close()
 
+    # إرسال تفاصيل المشاركة والموقع إلى Telegram بعد نجاح الحفظ فقط.
+    map_url = f"https://www.google.com/maps?q={latitude},{longitude}"
+    note_text = employee_notes if employee_notes else "لا توجد ملاحظات."
+    telegram_text = (
+        "📍 مشاركة موقع جديدة من M-LOC\n"
+        f"رقم المشاركة: {submission_id}\n"
+        f"الإحداثيات: {latitude}, {longitude}\n"
+        f"دقة الموقع: {accuracy} متر\n"
+        f"الوقت: {created_at}\n"
+        f"ملاحظات الموظف: {note_text}\n"
+        f"الخريطة: {map_url}"
+    )
+    telegram_send_location(latitude, longitude, telegram_text)
+
     return jsonify({
-    "message": "تم إرسال موقعك بنجاح.",
-    "submission_id": submission_id })
+        "message": "تم إرسال موقعك بنجاح.",
+        "submission_id": submission_id
+    })
 # إنشاء مشاركة للمهام التي لا تتطلب الموقع
 @app.route("/api/start-submission/<token>", methods=["POST"])
 def start_submission(token):
@@ -933,9 +948,20 @@ def upload_photos(token):
 
     conn.close()
 
+    # إرسال الصور نفسها إلى Telegram بعد التأكد من حفظها في الموقع.
+    for index, filename in enumerate(saved_files, start=1):
+        telegram_send_file(
+            os.path.join(app.config["UPLOAD_FOLDER"], filename),
+            caption=(
+                f"📷 صورة من مشاركة M-LOC رقم {submission_id} "
+                f"({index}/{len(saved_files)})"
+            ),
+            method="sendPhoto"
+        )
+
     return jsonify({
-    "message": "تم إرسال موقعك بنجاح.",
-    "submission_id": submission_id 
+        "message": "تم استلام الصور بنجاح.",
+        "submission_id": submission_id
     })
 # استقبال تسجيل الفيديو والصوت
 @app.route("/api/upload-recording/<token>", methods=["POST"])
@@ -1089,6 +1115,16 @@ def upload_recording(token):
         return jsonify({"message": "حدث خطأ أثناء حفظ التسجيل."}), 500
 
     conn.close()
+
+    # إرسال التسجيل إلى Telegram بعد نجاح حفظه في قاعدة البيانات.
+    telegram_send_file(
+        os.path.join(app.config["UPLOAD_FOLDER"], stored_name),
+        caption=(
+            f"🎥 تسجيل مشاركة M-LOC رقم {submission_id} "
+            f"- المدة {duration} ثانية"
+        ),
+        method="sendVideo"
+    )
 
     return jsonify({
         "message": "تم استلام تسجيل الفيديو والصوت بنجاح."
