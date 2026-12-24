@@ -9,3 +9,4 @@ SQLAlchemy
 Pillow
 Psycopg-binary
 gunicorn
+requests==2.32.5
