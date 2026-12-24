@@ -73,7 +73,38 @@ def telegram_send_file(file_path, caption="", method="sendDocument"):
         app.logger.exception("Telegram file sending failed")
         return False
 
+def telegram_send_location(latitude, longitude, message=""):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        app.logger.error("Telegram settings are missing.")
+        return False
 
+    try:
+        # إرسال تفاصيل المهمة أولاً
+        if message:
+            telegram_send_message(message)
+
+        # إرسال الموقع كنقطة جغرافية
+        url = (
+            f"https://api.telegram.org/"
+            f"bot{TELEGRAM_BOT_TOKEN}/sendLocation"
+        )
+
+        response = requests.post(
+            url,
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "latitude": float(latitude),
+                "longitude": float(longitude)
+            },
+            timeout=20
+        )
+
+        response.raise_for_status()
+        return response.json().get("ok", False)
+
+    except Exception:
+        app.logger.exception("Telegram location sending failed")
+        return False
 load_dotenv()
 
 app = Flask(__name__)
